@@ -50,7 +50,7 @@ cp .env.example .env                             # 填入 ULTRALYTICS_API_KEY；
 - `app.py`：后端（Flask + YOLO 推理 + VLM 复核）
 - `static/index.html`：监控大屏页面
 - `ppe.torchscript`：PPE 检测模型（YOLO26n）
-- `1.mp4` `2.mp4` `3.mp4`：演示视频
+- `examples/`：3 段演示视频（`1.mp4` `2.mp4` `3.mp4`）
 
 ## License
 

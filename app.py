@@ -34,9 +34,9 @@ OUTPUT = ROOT / "output" / "events"
 
 # ---------------------------------------------------------------- 配置 ----
 CAMERAS = [
-    {"id": "CAM-01", "zone": "钢构打磨区", "src": "3.mp4"},
-    {"id": "CAM-02", "zone": "厂房焊接区", "src": "2.mp4"},
-    {"id": "CAM-03", "zone": "施工区域", "src": "1.mp4"},
+    {"id": "CAM-01", "zone": "钢构打磨区", "src": "examples/3.mp4"},
+    {"id": "CAM-02", "zone": "厂房焊接区", "src": "examples/2.mp4"},
+    {"id": "CAM-03", "zone": "施工区域", "src": "examples/1.mp4"},
 ]
 
 # YOLO 触发类别 → VLM 复核规则
