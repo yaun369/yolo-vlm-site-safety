@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>建筑 AI 安全监控中心</title>
+<style>
+  :root {
+    --bg: #070b10;
+    --panel: #0e151d;
+    --panel2: #121b25;
+    --line: #1d2935;
+    --line2: #2a3a4a;
+    --text: #dbe4ee;
+    --muted: #7b8a9a;
+    --cyan: #22d3ee;
+    --red: #ef4444;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --hdr: 68px;
+    --kpi: 96px;
+    --gap: 14px;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+    font: 14px/1.4 "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+
+  /* ---------- header ---------- */
+  header { height: var(--hdr); flex: none; display: flex; align-items: center; gap: 22px;
+    padding: 0 22px; border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, #0f1923 0%, #0a1017 100%); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #f59e0b, #ef7d0b); color: #111; font-weight: 800; font-size: 18px; }
+  .brand h1 { font-size: 20px; font-weight: 700; letter-spacing: 1px; }
+  .brand p { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .chips { display: flex; gap: 10px; margin-left: auto; }
+  .chip { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line2);
+    border-radius: 6px; background: var(--panel); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.cy { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .clock { font-family: var(--mono); font-size: 13px; color: var(--muted); text-align: right; line-height: 1.3; }
+  .clock b { display: block; font-size: 20px; color: var(--text); font-weight: 600; }
+
+  /* ---------- layout ---------- */
+  main { flex: 1; min-height: 0; display: flex; gap: var(--gap); padding: var(--gap); }
+  .left { flex: none; display: flex; flex-direction: column; gap: var(--gap);
+    width: calc((100vh - var(--hdr) - var(--kpi) - 4 * var(--gap)) * 32 / 27 + var(--gap) * 9 / 27); max-width: 64vw; }
+  .wall { flex: 1; min-height: 0; display: grid; gap: var(--gap);
+    grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; align-content: start; }
+
+  /* ---------- camera tile ---------- */
+  .tile { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line2);
+    border-radius: 6px; overflow: hidden; cursor: pointer; }
+  .tile.main { grid-column: 1 / 3; grid-row: 1; cursor: default; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .ov { position: absolute; inset: 0; pointer-events: none; }
+  .tile .tl, .tile .tr, .tile .bl, .tile .br { position: absolute; display: flex; gap: 6px; align-items: center; }
+  .tile .tl { top: 10px; left: 10px; }
+  .tile .tr { top: 10px; right: 10px; }
+  .tile .bl { bottom: 10px; left: 10px; }
+  .tile .br { bottom: 10px; right: 10px; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
+  .tag { padding: 3px 8px; border-radius: 4px; background: rgba(5, 10, 15, .72); backdrop-filter: blur(4px);
+    font-size: 12px; color: var(--text); white-space: nowrap; }
+  .tag.id { font-family: var(--mono); font-weight: 700; color: var(--cyan); }
+  .tag.mono { font-family: var(--mono); }
+  .tag.ok { color: #86efac; }
+  .tag.bad { color: #fca5a5; }
+  .rec { display: flex; align-items: center; gap: 6px; font-family: var(--mono); }
+  .rec i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: blink 1.2s infinite; }
+  .tile:not(.main) .tag { font-size: 11px; padding: 2px 6px; }
+  .tile:not(.main) .br { display: none; }
+  .corner { position: absolute; width: 18px; height: 18px; border-color: rgba(34, 211, 238, .7); border-style: solid; }
+  .corner.a { top: 4px; left: 4px; border-width: 2px 0 0 2px; }
+  .corner.b { top: 4px; right: 4px; border-width: 2px 2px 0 0; }
+  .corner.c { bottom: 4px; left: 4px; border-width: 0 0 2px 2px; }
+  .corner.d { bottom: 4px; right: 4px; border-width: 0 2px 2px 0; }
+  .suspect { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: none;
+    padding: 4px 12px; border-radius: 4px; background: rgba(239, 68, 68, .92); color: #fff; font-weight: 600; font-size: 13px; }
+  .tile:not(.main) .suspect { font-size: 11px; padding: 2px 8px; top: 34px; }
+  .tile.sus { border-color: var(--red); box-shadow: inset 0 0 0 2px rgba(239, 68, 68, .55); }
+  .tile.sus .suspect { display: block; }
+  .tile.alarm { animation: alarm .5s 6 alternate; }
+  .tile .waiting { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+  .tile img[data-ok] + .waiting { display: none; }
+
+  /* ---------- KPIs ---------- */
+  .kpis { height: var(--kpi); flex: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--gap); }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px;
+    display: flex; flex-direction: column; justify-content: center; }
+  .kpi span { font-size: 12.5px; color: var(--muted); }
+  .kpi b { font-family: var(--mono); font-size: 28px; font-weight: 600; margin-top: 4px; letter-spacing: .5px; }
+  .kpi small { font-size: 12px; color: var(--muted); margin-left: 4px; font-weight: 400; }
+  .kpi.c b { color: var(--cyan); } .kpi.r b { color: var(--red); } .kpi.g b { color: var(--green); }
+
+  /* ---------- review panel ---------- */
+  .review { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .rv-head { padding: 14px 18px 12px; border-bottom: 1px solid var(--line); }
+  .rv-head h2 { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .rv-head h2 em { font-style: normal; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .flow { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; }
+  .flow .st { flex: 1; text-align: center; padding: 7px 4px; border: 1px solid var(--line2); border-radius: 5px;
+    background: var(--panel2); color: var(--muted); white-space: nowrap; }
+  .flow .st b { display: block; color: var(--text); font-size: 13px; font-weight: 600; }
+  .flow .ar { color: var(--line2); font-size: 16px; }
+  .flow .st.edge b { color: var(--green); } .flow .st.cloud b { color: var(--cyan); } .flow .st.alarm b { color: var(--red); }
+  .list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .list::-webkit-scrollbar { width: 6px; } .list::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+  .empty { margin: auto; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.9; }
+
+  .ev { border: 1px solid var(--line2); border-radius: 6px; background: var(--panel2); overflow: hidden;
+    animation: slidein .35s ease-out; flex: none; }
+  .ev-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .ev-head .cam { font-family: var(--mono); font-weight: 700; color: var(--cyan); }
+  .ev-head .zone { color: var(--text); }
+  .ev-head .time { font-family: var(--mono); color: var(--muted); font-size: 12.5px; }
+  .badge { margin-left: auto; padding: 3px 10px; border-radius: 4px; font-size: 12.5px; font-weight: 600;
+    background: #1e2833; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .ev-imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px 4px; }
+  figure { position: relative; aspect-ratio: 4 / 3; background: #000; border-radius: 4px; overflow: hidden; cursor: zoom-in; }
+  figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 6px; font-size: 12px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .85)); display: flex; gap: 6px; align-items: center; }
+  figcaption .who { font-weight: 600; }
+  figcaption .who.e { color: #86efac; } figcaption .who.c { color: var(--cyan); }
+  figure .pending { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px;
+    color: var(--muted); font-size: 12.5px; background: repeating-linear-gradient(45deg, #0b1118 0 10px, #0d141c 10px 20px); }
+  .spin { width: 22px; height: 22px; border: 2px solid var(--line2); border-top-color: var(--cyan); border-radius: 50%;
+    animation: spin .8s linear infinite; }
+  .ev-foot { padding: 6px 12px 11px; font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 5px; }
+  .ev-foot .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .pill { font-family: var(--mono); font-size: 11.5px; padding: 1px 7px; border-radius: 3px; border: 1px solid var(--line2); color: var(--text); }
+  .pill.r { border-color: rgba(239, 68, 68, .5); color: #fca5a5; }
+  .pill.g { border-color: rgba(34, 197, 94, .5); color: #86efac; }
+  .pill.c { border-color: rgba(34, 211, 238, .45); color: #a5f3fc; }
+  .verdict { color: var(--text); }
+  .lat { margin-left: auto; font-family: var(--mono); font-size: 11.5px; }
+
+  .ev.reviewing .badge, .ev.queued .badge { color: var(--cyan); background: rgba(34, 211, 238, .1); }
+  .ev.confirmed { border-color: rgba(239, 68, 68, .65); }
+  .ev.confirmed .badge { color: #fff; background: var(--red); }
+  .ev.rejected .badge { color: #052e14; background: var(--green); }
+  .ev.unverified .badge, .ev.error .badge, .ev.dropped .badge { color: #2b1a02; background: var(--amber); }
+  .ev.skipped .badge { color: var(--muted); }
+
+  /* ---------- toast / lightbox ---------- */
+  .toast { position: fixed; top: calc(var(--hdr) + 16px); left: 50%; transform: translate(-50%, -20px); opacity: 0;
+    padding: 12px 22px; border-radius: 8px; background: var(--red); color: #fff; font-size: 16px; font-weight: 700;
+    box-shadow: 0 10px 40px rgba(239, 68, 68, .45); transition: .3s; z-index: 20; display: flex; gap: 12px; align-items: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast small { font-weight: 400; opacity: .9; font-size: 13px; }
+  .lb { position: fixed; inset: 0; background: rgba(0, 0, 0, .88); display: none; z-index: 30; padding: 40px;
+    align-items: center; justify-content: center; gap: 16px; cursor: zoom-out; }
+  .lb.show { display: flex; }
+  .lb figure { flex: 1; aspect-ratio: auto; background: none; cursor: zoom-out; }
+  .lb img { width: 100%; height: auto; object-fit: contain; border-radius: 4px; }
+  .lb figcaption { position: static; background: none; padding: 8px 0 0; font-size: 14px; }
+
+  @keyframes blink { 50% { opacity: .2; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes slidein { from { opacity: 0; transform: translateY(-10px); } }
+  @keyframes alarm { to { box-shadow: inset 0 0 0 4px var(--red), 0 0 30px rgba(239, 68, 68, .6); } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">安</div>
+    <div>
+      <h1>建筑 AI 安全监控中心</h1>
+      <p>端侧 YOLO 逐帧实时检测 · 违规画面上传云端 VLM 二次复核</p>
+    </div>
+  </div>
+  <div class="chips">
+    <div class="chip"><span class="dot on"></span>端侧 <b id="c-yolo">YOLO</b> 本地推理</div>
+    <div class="chip"><span class="dot" id="c-vlm-dot"></span>云端 <b>Ultralytics VLM</b> <span id="c-vlm"></span></div>
+    <div class="chip">送检规则 <b id="c-rule">—</b></div>
+  </div>
+  <div class="clock"><b id="clock-t">--:--:--</b><span id="clock-d"></span></div>
+</header>
+
+<main>
+  <section class="left">
+    <div class="wall" id="wall"></div>
+    <div class="kpis">
+      <div class="kpi"><span>端侧推理帧数</span><b id="k-frames">0</b></div>
+      <div class="kpi c"><span>上传 VLM 帧数</span><b id="k-up">0</b></div>
+      <div class="kpi c"><span>上传占比</span><b id="k-ratio">0<small>%</small></b></div>
+      <div class="kpi r"><span>确认违规告警</span><b id="k-conf">0</b></div>
+      <div class="kpi g"><span>VLM 过滤误报</span><b id="k-rej">0</b></div>
+    </div>
+  </section>
+
+  <aside class="review">
+    <div class="rv-head">
+      <h2>违规画面二次复核 <em id="rv-q"></em></h2>
+      <div class="flow">
+        <div class="st edge"><b>端侧 YOLO</b>逐帧检测</div><span class="ar">→</span>
+        <div class="st"><b>连续检出</b>疑似违规</div><span class="ar">→</span>
+        <div class="st cloud"><b>单帧上传</b>云端 VLM 复核</div><span class="ar">→</span>
+        <div class="st alarm"><b>结果一致</b>触发告警</div>
+      </div>
+    </div>
+    <div class="list" id="list">
+      <div class="empty" id="empty">暂无违规画面<br>端侧 YOLO 检出未佩戴安全帽 / 手套后，画面帧会出现在这里</div>
+    </div>
+  </aside>
+</main>
+
+<div class="toast" id="toast"></div>
+<div class="lb" id="lb"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const NAME_CN = { Person: '人员', helmet: '安全帽', gloves: '手套', vest: '反光背心', welding_mask: '焊接面罩',
+  boots: '劳保鞋', goggles: '护目镜', forklift: '叉车', no_helmet: '未戴安全帽', no_gloves: '未戴手套' };
+const STATUS = {
+  queued: ['等待上传', true], reviewing: ['VLM 复核中', true],
+  confirmed: ['确认违规 · 已告警'], rejected: ['VLM 判定误报 · 已过滤'],
+  unverified: ['VLM 未复现 · 不告警'], skipped: ['未配置 API Key'],
+  error: ['复核失败'], dropped: ['队列已满 · 跳过'],
+};
+let mainCam = null, cams = [], built = false;
+const evEls = new Map(), seenAlarm = new Set();
+let firstPoll = true;
+
+function tick() {
+  const d = new Date();
+  $('#clock-t').textContent = d.toTimeString().slice(0, 8);
+  $('#clock-d').textContent = d.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' });
+  document.querySelectorAll('.rec span').forEach(s => s.textContent = d.toTimeString().slice(0, 8));
+}
+setInterval(tick, 1000); tick();
+
+function buildWall(list) {
+  const wall = $('#wall');
+  wall.innerHTML = '';
+  list.forEach((c, i) => {
+    const t = document.createElement('div');
+    t.className = 'tile'; t.dataset.id = c.id;
+    t.innerHTML = `
+      <img alt="" src="/stream/${c.id}" onload="this.dataset.ok=1">
+      <div class="waiting">正在连接 ${c.id} …</div>
+      <div class="ov">
+        <i class="corner a"></i><i class="corner b"></i><i class="corner c"></i><i class="corner d"></i>
+        <div class="tl"><span class="tag id">${c.id}</span><span class="tag">${c.zone}</span></div>
+        <div class="tr"><span class="tag rec"><i></i><span></span></span></div>
+        <div class="suspect"></div>
+        <div class="bl"><span class="tag mono perf">—</span></div>
+        <div class="br"></div>
+      </div>`;
+    t.addEventListener('click', () => setMain(c.id));
+    wall.appendChild(t);
+  });
+  setMain(list[0].id);
+  tick();
+}
+
+function setMain(id) {
+  mainCam = id;
+  const tiles = [...document.querySelectorAll('.tile')];
+  let slot = 1;
+  tiles.forEach(t => {
+    const isMain = t.dataset.id === id;
+    t.classList.toggle('main', isMain);
+    t.style.gridRow = isMain ? '1' : '2';
+    t.style.gridColumn = isMain ? '1 / 3' : String(slot++);
+  });
+}
+
+function updateWall(list) {
+  list.forEach(c => {
+    const t = $(`.tile[data-id="${c.id}"]`); if (!t) return;
+    $('.perf', t).textContent = `YOLO ${c.fps.toFixed(1)} FPS · ${c.infer_ms.toFixed(0)} ms`;
+    const sus = c.suspect || [];
+    t.classList.toggle('sus', sus.length > 0);
+    $('.suspect', t).textContent = '疑似违规：' + sus.map(s => NAME_CN[s] || s).join('、');
+    const keys = ['Person', 'helmet', 'gloves', 'welding_mask', 'no_helmet', 'no_gloves'];
+    $('.br', t).innerHTML = keys.filter(k => c.counts[k]).map(k =>
+      `<span class="tag ${k.startsWith('no_') ? 'bad' : k === 'Person' ? '' : 'ok'}">${NAME_CN[k]} ${c.counts[k]}</span>`).join('');
+  });
+}
+
+const fmt = n => n.toLocaleString('en-US');
+
+function verdictText(ev) {
+  if (!ev.vlm) return ev.message || '';
+  return ev.vlm.verdicts.map(v => {
+    const label = (ev.triggers.find(t => t.name === v.trigger) || {}).label || v.trigger;
+    if (v.result === 'confirmed') return `${label}：VLM 同位置检出 <span class="pill r">${v.evidence.join(', ')}</span> → 确认`;
+    if (v.result === 'rejected') return `${label}：VLM 识别为 <span class="pill g">${v.evidence.join(', ')}</span> → 误报`;
+    return `${label}：VLM 同位置未检出违规目标 → 不告警`;
+  }).join('<br>');
+}
+
+function renderEvent(ev) {
+  let el = evEls.get(ev.id);
+  if (!el) {
+    el = document.createElement('div');
+    el.dataset.id = ev.id;
+    const trig = ev.triggers.map(t => `${t.name} ${t.conf.toFixed(2)}`);
+    const uniq = [...new Set(ev.triggers.map(t => t.name))];
+    el.innerHTML = `
+      <div class="ev-head"><span class="cam">${ev.cam}</span><span class="zone">${ev.zone}</span>
+        <span class="time">${ev.time}</span><span class="badge"></span></div>
+      <div class="ev-imgs">
+        <figure data-k="yolo"><img src="/snap/${ev.id}_yolo_crop.jpg" alt="">
+          <figcaption><span class="who e">端侧 YOLO</span>${uniq.map(n => NAME_CN[n] || n).join('、')}</figcaption></figure>
+        <figure data-k="vlm"><div class="pending"></div>
+          <figcaption><span class="who c">云端 VLM</span><span class="vcap"></span></figcaption></figure>
+      </div>
+      <div class="ev-foot">
+        <div class="row">${trig.map(s => `<span class="pill r">${s}</span>`).join('')}
+          <span class="lat"></span></div>
+        <div class="row prompts"></div>
+        <div class="verdict"></div>
+      </div>`;
+    el.querySelectorAll('figure').forEach(f => f.addEventListener('click', () => openLb(ev.id, el)));
+    evEls.set(ev.id, el);
+    const list = $('#list');
+    $('#empty')?.remove();
+    // 保持新事件在最上面
+    const after = [...list.children].find(c => c.dataset.id && c.dataset.id < ev.id);
+    list.insertBefore(el, after || null);
+  }
+  if (el.dataset.status === ev.status) return;
+  el.dataset.status = ev.status;
+  el.className = 'ev ' + ev.status;
+  const [txt, busy] = STATUS[ev.status] || [ev.status];
+  $('.badge', el).innerHTML = (busy ? '<span class="spin" style="width:12px;height:12px;border-width:2px"></span>' : '') + txt;
+  const vfig = $('figure[data-k="vlm"]', el);
+  if (ev.vlm) {
+    $('.pending', vfig)?.remove();
+    if (!$('img', vfig)) vfig.insertAdjacentHTML('afterbegin', `<img src="/snap/${ev.id}_vlm_crop.jpg" alt="">`);
+    const names = [...new Set(ev.vlm.detections.map(d => d.name))];
+    $('.vcap', el).textContent = names.length ? names.join('、') : '无检出';
+    $('.lat', el).textContent = `YOLO ${ev.yolo_ms} ms · VLM ${ev.vlm.infer_ms} ms · 往返 ${ev.vlm.rtt_ms} ms`;
+    $('.prompts', el).innerHTML = '提示词 ' + ev.vlm.classes.map(c => `<span class="pill c">${c}</span>`).join('');
+  } else {
+    $('.pending', vfig).innerHTML = busy ? '<div class="spin"></div>上传单帧 · VLM 复核中' : (ev.message || txt);
+    $('.vcap', el).textContent = busy ? '复核中…' : '—';
+    $('.lat', el).textContent = `YOLO ${ev.yolo_ms} ms`;
+  }
+  $('.verdict', el).innerHTML = verdictText(ev);
+
+  if (ev.status === 'confirmed' && !seenAlarm.has(ev.id)) {
+    seenAlarm.add(ev.id);
+    if (!firstPoll) alarm(ev);
+  }
+}
+
+let toastTimer;
+function alarm(ev) {
+  const labels = [...new Set(ev.triggers.map(t => t.label))].join('、');
+  const t = $('#toast');
+  t.innerHTML = `⚠ ${ev.cam} ${ev.zone} · ${labels}<small>端侧 YOLO 与云端 VLM 结果一致，已推送告警</small>`;
+  t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4500);
+  const tile = $(`.tile[data-id="${ev.cam}"]`);
+  if (tile) { tile.classList.remove('alarm'); void tile.offsetWidth; tile.classList.add('alarm'); }
+}
+
+function openLb(id, el) {
+  const hasVlm = !!$('figure[data-k="vlm"] img', el);
+  $('#lb').innerHTML = `
+    <figure><img src="/snap/${id}_yolo.jpg"><figcaption><span class="who e">端侧 YOLO</span> 原始画面检测结果</figcaption></figure>
+    ${hasVlm ? `<figure><img src="/snap/${id}_vlm.jpg"><figcaption><span class="who c">云端 VLM</span> 二次复核结果</figcaption></figure>` : ''}`;
+  $('#lb').classList.add('show');
+}
+$('#lb').addEventListener('click', () => $('#lb').classList.remove('show'));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') $('#lb').classList.remove('show');
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= cams.length) setMain(cams[n - 1].id);
+});
+
+async function poll() {
+  try {
+    const s = await (await fetch('/api/state')).json();
+    cams = s.cameras;
+    if (!built && cams.length) { buildWall(cams); built = true; }
+    updateWall(cams);
+    $('#c-yolo').textContent = s.config.yolo;
+    $('#c-vlm').textContent = s.config.has_key ? s.config.vlm_model : '未配置 Key';
+    $('#c-vlm-dot').className = 'dot' + (s.config.has_key ? ' cy' : '');
+    $('#c-rule').textContent = `连续 ${s.config.confirm_frames} 帧检出 ${Object.values(s.config.triggers).join(' / ')}`;
+    $('#rv-q').textContent = s.queue ? `队列 ${s.queue}` : '';
+    const st = s.stats;
+    $('#k-frames').textContent = fmt(st.frames);
+    $('#k-up').textContent = fmt(st.uploaded);
+    $('#k-ratio').innerHTML = (st.frames ? (st.uploaded / st.frames * 100).toFixed(2) : '0') + '<small>%</small>';
+    $('#k-conf').textContent = st.confirmed;
+    $('#k-rej').textContent = st.rejected;
+    [...s.events].reverse().forEach(renderEvent);
+    firstPoll = false;
+  } catch (e) { /* 服务重启中 */ }
+  setTimeout(poll, 400);
+}
+poll();
+</script>
+</body>
+</html>
